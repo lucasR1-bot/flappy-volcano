@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<title>Flappy Volcano Bird</title>
+<link rel="manifest" href="manifest.json">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  html, body { margin:0; padding:0; overflow:hidden; background:#1b1b1b; }
+  canvas { display:block; }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+<script>
+// CANVAS SETUP
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+function resizeCanvas(){ canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+// AUDIO
+const jumpSound = new Audio('https://freesound.org/data/previews/331/331912_3248244-lq.mp3');
+const pointSound = new Audio('https://freesound.org/data/previews/331/331912_3248244-lq.mp3');
+const hitSound = new Audio('https://freesound.org/data/previews/178/178395_3220760-lq.mp3');
+
+// SPIELVARIABLEN
+let bird = { x: 80, y: canvas.height/2, width: 40, height:30, velocity:0, frame:0 };
+let gravity = 0.5, jump = -10;
+let pipes = [], pipeWidth=60, pipeGap=0.25*canvas.height;
+let frameCount=0, score=0, displayedScore=0;
+let gameOver=false, lavaOffset=0, particles=[], sparks=[];
+
+// TOUCH / MOUSE EVENTS
+function flap(){ bird.velocity=jump; if(!gameOver) jumpSound.play().catch(()=>{}); if(gameOver) restart(); }
+canvas.addEventListener('touchstart', flap);
+canvas.addEventListener('mousedown', flap);
+
+// PIPE GENERATION
+function createPipe(){
+  let topHeight = Math.random()*(canvas.height-pipeGap-120)+60;
+  let bottomHeight = canvas.height-topHeight-pipeGap;
+  pipes.push({x:canvas.width, top:topHeight, bottom:bottomHeight, scored:false});
+}
+
+// PARTICLES
+function createParticle(x,y){ if(Math.random()>0.5) return; particles.push({x:x+Math.random()*10-5, y:y+Math.random()*10-5, size:Math.random()*4+2, speedX:Math.random()*2-1, speedY:Math.random()*-2-1, alpha:1}); }
+function updateParticles(){ particles.forEach((p,i)=>{p.x+=p.speedX;p.y+=p.speedY;p.alpha-=0.02;if(p.alpha<=0)particles.splice(i,1);}); }
+
+// SPARKS
+function createSpark(x,y){ if(Math.random()>0.3) return; sparks.push({x:x+Math.random()*20-10,y:y,size:Math.random()*3+2,speedX:Math.random()*2-1,speedY:Math.random()*-3-1,alpha:1}); }
+function updateSparks(){ sparks.forEach((s,i)=>{s.x+=s.speedX;s.y+=s.speedY;s.alpha-=0.03;if(s.alpha<=0)sparks.splice(i,1);}); }
+
+// UPDATE
+function update(){
+  if(gameOver) return;
+  frameCount++;
+  bird.velocity+=gravity; bird.y+=bird.velocity; bird.frame+=0.2; lavaOffset+=2;
+  if(frameCount%90===0) createPipe();
+  for(let i=pipes.length-1;i>=0;i--){
+    let pipe=pipes[i]; pipe.x-=2;
+    if(bird.x<pipe.x+pipeWidth && bird.x+bird.width>pipe.x && (bird.y<pipe.top || bird.y+bird.height>canvas.height-pipe.bottom)){gameOver=true; hitSound.play().catch(()=>{});}
+    if(!pipe.scored && pipe.x+pipeWidth<bird.x){score++; pipe.scored=true; pointSound.play().catch(()=>{});}
+    if(pipe.x+pipeWidth<0)pipes.splice(i,1);
+    if(Math.random()<0.02){createParticle(pipe.x+pipeWidth/2,pipe.top); createParticle(pipe.x+pipeWidth/2,canvas.height-pipe.bottom);}
+  }
+  if(Math.random()<0.05) createSpark(canvas.width/2, canvas.height/2);
+  if(bird.y+bird.height>canvas.height || bird.y<0){gameOver=true; hitSound.play().catch(()=>{});}
+  updateParticles(); updateSparks(); displayedScore += (score-displayedScore)*0.1;
+}
+
+// DRAW
+function drawBackground(){
+  const gradient = ctx.createLinearGradient(0,0,0,canvas.height); gradient.addColorStop(0,'#ff6600'); gradient.addColorStop(1,'#1b1b1b'); ctx.fillStyle=gradient; ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle='#4b2e2e'; ctx.beginPath(); ctx.moveTo(0.375*canvas.width,canvas.height); ctx.lineTo(0.625*canvas.width,canvas.height); ctx.lineTo(0.5*canvas.width,0.5*canvas.height); ctx.closePath(); ctx.fill();
+  ctx.fillStyle='#ff3300'; ctx.beginPath(); ctx.moveTo(0.495*canvas.width,canvas.height); ctx.lineTo(0.505*canvas.width,canvas.height); ctx.lineTo(0.5*canvas.width,0.5*canvas.height+Math.sin(lavaOffset*0.05)*10); ctx.closePath(); ctx.fill();
+  ctx.fillStyle='#2f1e1e'; ctx.fillRect(0,canvas.height-20,canvas.width,20);
+}
+function drawBird(){
+  ctx.save(); ctx.translate(bird.x+bird.width/2,bird.y+bird.height/2); ctx.rotate(Math.sin(bird.frame)*0.3); ctx.fillStyle='yellow'; ctx.fillRect(-bird.width/2,-bird.height/2,bird.width,bird.height);
+  ctx.fillStyle='orange'; ctx.beginPath(); ctx.moveTo(-bird.width/2,0); ctx.lineTo(-bird.width/2-10,Math.sin(bird.frame*5)*10); ctx.lineTo(-bird.width/2,5); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(bird.width/2,0); ctx.lineTo(bird.width/2+10,-Math.sin(bird.frame*5)*10); ctx.lineTo(bird.width/2,5); ctx.closePath(); ctx.fill(); ctx.restore();
+}
+function drawPipes(){ pipes.forEach(pipe=>{ctx.fillStyle='#b22222'; ctx.fillRect(pipe.x,0,pipeWidth,pipe.top); ctx.fillRect(pipe.x,canvas.height-pipe.bottom,pipeWidth,pipe.bottom);}); }
+function drawParticles(){ particles.forEach(p=>{ctx.fillStyle=`rgba(255,102,0,${p.alpha})`; ctx.beginPath(); ctx.arc(p.x,p.y,p.size,0,Math.PI*2); ctx.fill();}); }
+function drawSparks(){ sparks.forEach(s=>{ctx.fillStyle=`rgba(255,255,0,${s.alpha})`; ctx.beginPath(); ctx.arc(s.x,s.y,s.size,0,Math.PI*2); ctx.fill();}); }
+function drawScore(){ ctx.fillStyle='white'; ctx.font=`${0.05*canvas.width}px Arial`; ctx.fillText(Math.floor(displayedScore),0.03*canvas.width,0.07*canvas.height); }
+function drawGameOver(){ if(!gameOver) return; ctx.fillStyle='red'; ctx.font=`${0.1*canvas.width}px Arial`; ctx.fillText('Game Over',0.1*canvas.width,canvas.height/2); ctx.font=`${0.05*canvas.width}px Arial`; ctx.fillText('Tippe zum Neustart',0.1*canvas.width,canvas.height/2+50); }
+
+// RESTART
+function restart(){ bird.y=canvas.height/2; bird.velocity=0; bird.frame=0; pipes=[]; particles=[]; sparks=[]; score=0; displayedScore=0; frameCount=0; gameOver=false; }
+
+// LOOP
+function draw(){ drawBackground(); drawPipes(); drawBird(); drawParticles(); drawSparks(); drawScore(); drawGameOver(); }
+function loop(){ update(); draw(); requestAnimationFrame(loop); }
+loop();
+
+// SERVICE WORKER REGISTRATION
+if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js'); }
+</script>
+</body>
+</html>
